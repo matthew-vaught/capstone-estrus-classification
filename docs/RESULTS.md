@@ -26,7 +26,7 @@ The final full build is `final-2026-11-15`, recorded in the [versioned final res
 | Specificity / precision | 27/27 = 100% / 8/8 = 100% |
 | Remaining false negative | F3 day 10 |
 
-**All 13 mice, full pipeline:** the full pipeline was also run 13 times, holding out each mouse in turn ([script](research/all_mice_pipeline_2026-11-15.py)). This setup scored 148/156 correct (94.9%; 37/39 estrus days caught, 6 false alarms). The previous setup scored 145/156 (92.9%). It was never worse on any individual mouse.
+**All 13 mice, full pipeline:** the full pipeline was also run 13 times, holding out each mouse in turn ([script](../Model%20Building/experiments/all_mice_pipeline_2026-11-15.py)). This setup scored 148/156 correct (94.9%; 37/39 estrus days caught, 6 false alarms). The previous setup scored 145/156 (92.9%). It was never worse on any individual mouse.
 
 The cutoff was selected on development data and frozen before test prediction; it is not a hard-coded constant. At 0.5 the same model gives identical decisions. The gains over the previous setup are small, about one test day and three days of 156. The configuration was developed over several rounds on this dataset, so new animals remain the real test.
 

@@ -7,8 +7,7 @@ import pytest
 
 from estrus.modeling import (evaluate, grouped_splits, metric_values, predict,
                              selected_feature_names, split_mice, SelectPercentileAtLeastOne,
-                             compare_models, select_threshold, threshold_settings, tune_threshold,
-                             add_mouse_relative, mouse_relative_enabled)
+                             compare_models, select_threshold, threshold_settings, tune_threshold)
 
 
 def synthetic():
@@ -105,6 +104,8 @@ def test_test_labels_cannot_change_model_or_feature_selection(tmp_path, tuning):
         assert (tmp_path / "first/threshold_tuning.json").read_bytes() == (tmp_path / "second/threshold_tuning.json").read_bytes()
         assert (tmp_path / "first/threshold_curve.csv").read_bytes() == (tmp_path / "second/threshold_curve.csv").read_bytes()
         evidence = first_summary["threshold_tuning"]
+        assert evidence["fold_strategy"] == "grouped"
+        assert evidence["method"] == "mouse_grouped_nested_model_selection_and_calibration"
         development = set(features.iloc[train].mouse_id)
         test_mice = set(features.iloc[test].mouse_id)
         for fold in evidence["folds"]:
@@ -175,28 +176,6 @@ def test_accuracy_objective_selects_the_most_accurate_cutoff():
     assert best == pytest.approx(5 / 6)
 
 
-def test_mouse_relative_copies_use_only_the_same_mouse():
-    features = pd.DataFrame({
-        "mouse_id": ["a"] * 4 + ["b"] * 4, "day_index": [2, 3, 4, 5] * 2,
-        "owner__x": [1., 2., 3., 4., 10., 20., 30., 40.],
-        "owner__flat": [5., 5., 5., 5., 1., 2., 3., np.nan],
-    })
-    result = add_mouse_relative(features)
-    pd.testing.assert_frame_equal(result[features.columns], features)
-    # Robust z: (value - median) / IQR within each mouse; scale-free across mice.
-    np.testing.assert_allclose(result["owner__x__mouse_rel"].iloc[:4], result["owner__x__mouse_rel"].iloc[4:])
-    np.testing.assert_allclose(result["owner__x__mouse_rel"].iloc[:4], np.array([-1.5, -.5, .5, 1.5]) / 1.5)
-    assert (result["owner__flat__mouse_rel"].iloc[:4] == 0).all()
-    assert np.isnan(result["owner__flat__mouse_rel"].iloc[7])
-    # Changing another mouse cannot change this mouse's copies.
-    altered = features.assign(owner__x=features.owner__x.where(features.mouse_id.eq("a"), 999.))
-    pd.testing.assert_series_equal(add_mouse_relative(altered)["owner__x__mouse_rel"].iloc[:4],
-                                   result["owner__x__mouse_rel"].iloc[:4])
-    assert not mouse_relative_enabled({})
-    with pytest.raises(ValueError, match="mouse_relative_features"):
-        mouse_relative_enabled({"mouse_relative_features": "yes"})
-
-
 def test_mouse_relative_model_saves_and_rebuilds_copies_for_prediction(tmp_path):
     features, labels = synthetic()
     settings = {**config(), "mouse_relative_features": True,
@@ -232,7 +211,8 @@ def test_leave_one_mouse_out_cutoff_folds_without_calibration(tmp_path):
         assert len(fold["validation_mice"]) == 1
         assert set(fold["fitting_mice"]) | set(fold["validation_mice"]) == development
         assert not set(fold["fitting_mice"]) & set(fold["validation_mice"])
-    assert evidence["method"] == "mouse_grouped_nested_model_selection"
+    assert evidence["fold_strategy"] == "leave_one_mouse_out"
+    assert evidence["method"].startswith("mouse_grouped_nested_model_selection")
     summary = json.loads((tmp_path / "first/final_model.json").read_text())
     assert summary["calibrated"] == (summary["family"] == "rbf_svm")
     replay = predict(tmp_path / "first/model.joblib", first[["mouse_id", "day_index"]].merge(features, on=["mouse_id", "day_index"]))
@@ -254,6 +234,11 @@ def test_fixed_model_search_reuses_development_choice_in_every_cutoff_fold(tmp_p
     summary = json.loads((tmp_path / "final_model.json").read_text())
     evidence = json.loads((tmp_path / "threshold_tuning.json").read_text())
     assert evidence["model_search"] == "fixed"
+    assert evidence["fold_strategy"] == "leave_one_mouse_out"
+    expected_method = "mouse_grouped_fixed_model_refit"
+    if summary["family"] == "rbf_svm":
+        expected_method += "_and_calibration"
+    assert evidence["method"] == expected_method
     assert {fold["family"] for fold in evidence["folds"]} == {summary["family"]}
     assert {fold["feature_set"] for fold in evidence["folds"]} == {summary["feature_set"]}
     assert all("f1" not in fold["fitting_mice"] + fold["validation_mice"] for fold in evidence["folds"])

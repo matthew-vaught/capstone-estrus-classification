@@ -24,6 +24,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
 from .data import KEYS
+from .features import MOUSE_RELATIVE_SUFFIX, add_mouse_relative, mouse_relative_enabled
 from .contracts import OWNERS, feature_prefix, input_requirements
 
 FAMILIES = {
@@ -33,37 +34,6 @@ FAMILIES = {
 }
 THRESHOLD_OBJECTIVES = {"f2", "balanced_accuracy", "accuracy"}
 THRESHOLD_FOLDS = {"grouped", "leave_one_mouse_out"}
-MOUSE_RELATIVE_SUFFIX = "__mouse_rel"
-
-
-def mouse_relative_enabled(config):
-    """Mouse-relative copies are opt-in so historical configurations are unchanged."""
-    enabled = config.get("mouse_relative_features", False)
-    if not isinstance(enabled, bool):
-        raise ValueError("mouse_relative_features must be true or false.")
-    return enabled
-
-
-def add_mouse_relative(features: pd.DataFrame) -> pd.DataFrame:
-    """Append a within-mouse robust z-score copy of every feature column.
-
-    Each copy is (value - that mouse's median) / that mouse's interquartile
-    range, computed over all supplied days of the same mouse. It uses no labels
-    and no other animals, so it can run before the mouse-grouped train/test
-    split. It does require the mouse's other days (retrospective setting).
-    A zero IQR gives 0; missing inputs stay missing for the fitted imputer.
-    """
-    if "mouse_id" not in features:
-        raise ValueError("Mouse-relative features need a mouse_id column to group days by animal.")
-    columns = [c for c in features if c not in KEYS]
-    values = features[columns].apply(pd.to_numeric, errors="raise").astype(float)
-    grouped = values.groupby(features["mouse_id"])
-    median = grouped.transform("median")
-    spread = grouped.transform(lambda s: s.quantile(.75) - s.quantile(.25))
-    relative = (values - median) / spread.where(spread > 0)
-    relative = relative.mask(spread.le(0) & values.notna(), 0.)
-    relative.columns = [c + MOUSE_RELATIVE_SUFFIX for c in columns]
-    return pd.concat([features, relative], axis=1)
 
 
 class SelectPercentileAtLeastOne(SelectPercentile):
@@ -344,10 +314,16 @@ def tune_threshold(X, y, groups, keys, cv, config, destination, *, chosen=None):
     predictions["is_estrus"], predictions["p_estrus"], predictions["fold"] = y, probability, fold_ids
     predictions.to_csv(destination / "threshold_validation_predictions.csv", index=False)
     curve.to_csv(destination / "threshold_curve.csv", index=False)
+    method = ("mouse_grouped_fixed_model_refit" if chosen is not None
+              else "mouse_grouped_nested_model_selection")
+    if all(fold["calibrated"] for fold in audits):
+        method += "_and_calibration"
+    elif any(fold["calibrated"] for fold in audits):
+        method += "_with_calibration_in_some_folds"
     evidence = {
-        **settings, "threshold": threshold, "default_threshold": .5,
-        "method": "mouse_grouped_nested_model_selection_and_calibration" if calibration_enabled(config)
-                  else "mouse_grouped_nested_model_selection",
+        "enabled": settings["enabled"], "objective": settings["objective"],
+        "fold_strategy": settings["folds"], "model_search": settings["model_search"],
+        "threshold": threshold, "default_threshold": .5, "method": method,
         "tie_break": "closest_to_0.5_then_higher",
         "score_scope": "Development scores used to choose the cutoff; not independent performance estimates.",
         "development_mice": sorted(set(groups)), "folds": audits,

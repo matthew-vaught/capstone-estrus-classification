@@ -12,8 +12,9 @@ x cutoff objective {f2, balanced_accuracy}. Model fixed to the configuration the
 full pipeline selected in every recent run: logistic regression, C=1, top 35%.
 
 Usage from the repository root:
-    python docs/research/nested_lomo_score_norm_2026-11-15.py OUTPUT_DIR
+    python "Model Building/experiments/nested_lomo_score_norm_2026-11-15.py" "Model Building/results/nested-score"
 """
+import argparse
 import sys
 import warnings
 from pathlib import Path
@@ -28,17 +29,23 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path("src").resolve()))
-from estrus.modeling import add_mouse_relative  # noqa: E402
+from estrus.data import KEYS, load_labels
+from estrus.features import add_mouse_relative  # noqa: E402
 
 warnings.filterwarnings("ignore")
-KEYS = ["mouse_id", "day_index"]
-OUT = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description="Evaluate per-mouse score normalization in nested folds.")
+parser.add_argument("output", type=Path, help="Directory for summary metrics and day-level decisions")
+OUT = parser.parse_args().output
+summary_path = OUT / "nested_lomo_summary.csv"
+decisions_path = OUT / "nested_lomo_decisions.csv"
+if summary_path.exists() or decisions_path.exists():
+    parser.error(f"Results already exist in {OUT}. Choose a fresh output directory.")
 OUT.mkdir(parents=True, exist_ok=True)
 
 features = pd.read_csv("Matthew Feature Engineering/outputs/features.csv")
 for owner in ["Alisha", "Vivian"]:
     features = features.merge(pd.read_csv(f"{owner} Feature Engineering/outputs/features.csv"), on=KEYS)
-labels = pd.read_csv("data/outputs/labels.paper_proxy.csv")[KEYS + ["is_estrus"]]
+labels = load_labels()[KEYS + ["is_estrus"]]
 
 
 def model():
@@ -113,5 +120,5 @@ for feature_name, frame in [("original 28", features), ("+ mouse-relative", add_
             print(f"{feature_name:17s} {kind:12s} {objective:17s} acc={r['accuracy']:.3f} ({r['correct']}/156) "
                   f"detected={tp}/39 false_alarms={fp} AP={r['AP_of_score']:.3f} cutoffs={r['cutoff_min']:.2f}-{r['cutoff_max']:.2f}", flush=True)
 
-pd.DataFrame(rows).to_csv(OUT / "nested_lomo_summary.csv", index=False)
-pd.concat(decisions).to_csv(OUT / "nested_lomo_decisions.csv", index=False)
+pd.DataFrame(rows).to_csv(summary_path, index=False, mode="x")
+pd.concat(decisions).to_csv(decisions_path, index=False, mode="x")

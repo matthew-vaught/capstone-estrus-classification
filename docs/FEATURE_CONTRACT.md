@@ -33,6 +33,8 @@ Use blank/NaN values if a feature is unavailable for a day. Do not drop that row
 
 Complete keys ensure every valid contributor uses the same cohort. Missing measurements in individual features never remove a mouse-day or change cohort membership. Adding a valid contributor can still change the model and its scores. All original input files are read-only to the pipeline.
 
+Submit each original feature once. The final configuration creates its [mouse-relative copies](features/mouse-relative.md) in shared preprocessing after assembling the submitted CSVs. Saved-model prediction accepts the original columns and rebuilds the copies from the days supplied for each mouse.
+
 ## Export from a notebook or custom script
 
 Install the project first, then run anywhere inside the repository:

@@ -149,15 +149,23 @@ def threshold_section(destination, final_model):
         "balanced_accuracy": "balanced accuracy, the mean of sensitivity and specificity",
         "accuracy": "accuracy, the fraction of all mouse-days classified correctly",
     }[tuning["objective"]]
-    folds = ("one development mouse at a time" if tuning.get("folds") == "leave_one_mouse_out"
-             else "in grouped development folds")
+    audits = tuning.get("folds", [])
+    strategy = tuning.get("fold_strategy")
+    # Historical evidence stores only the actual fitting and validation mice.
+    one_at_a_time = strategy == "leave_one_mouse_out" if strategy else bool(audits) and all(
+        len(fold.get("validation_mice", [])) == 1 for fold in audits)
+    folds = "one development mouse at a time" if one_at_a_time else "in grouped development folds"
     if tuning.get("model_search") == "fixed":
-        exclusion = ("The model type and settings were chosen once on all development mice; that same model was then refit "
-                     f"without each scored mouse ({folds}) to produce its development prediction.")
+        exclusion = ("All development mice contributed to choosing the model type and settings. "
+                     f"Keeping those settings, we generated predictions {folds}, refitting the model "
+                     "without each mouse being scored.")
     else:
         exclusion = f"Development predictions were made {folds}, excluding each scored mouse from model selection and fitting."
-    if final_model.get("calibrated", True):
-        exclusion += " The probability adjustment was also fitted without the scored mouse."
+    adjustments = [fold.get("calibrated", final_model.get("calibrated", True)) for fold in audits]
+    if all(adjustments or [final_model.get("calibrated", True)]):
+        exclusion += " Each fold fitted its probability adjustment using its fitting mice."
+    elif any(adjustments):
+        exclusion += " Some folds fitted a probability adjustment using their fitting mice."
     else:
         exclusion += " No probability adjustment was applied."
     return f'''<h2>Decision threshold</h2>

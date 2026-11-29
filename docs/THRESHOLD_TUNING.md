@@ -42,18 +42,13 @@ With mouse-relative features, `leave_one_mouse_out` folds, `fixed` model search,
 
 ## How the cutoff is selected
 
-1. Reserve f3, f6, and f11 using the existing ID/seed split. Do not pass their features or labels to cutoff selection.
-2. Split the ten development mice into the existing three mouse-disjoint folds. For each fold, exclude its validation mice from every fitting operation.
-3. On that fold's fitting mice, repeat the existing model/feature-subset/hyperparameter search using inner mouse-grouped folds. Fit median imputation, scaling, and supervised feature selection inside those pipelines.
-4. Calibrate the selected configuration using sigmoid calibration and mouse-grouped folds entirely within the fitting mice. Predict probabilities for the excluded development mice. Each development day receives one probability from a fitting process that excluded its mouse.
-5. Pool those development probabilities and compare candidate cutoffs. Candidates are the midpoints between distinct probabilities, plus 0, 0.5, and 1. The rule is `p_estrus >= cutoff`. Maximize the configured objective. Scores within absolute tolerance 1e-12 tie; prefer the candidate closest to 0.5, then the higher candidate. This is a deterministic convention, not a preference chosen after inspecting test results.
-6. Freeze the selected cutoff. Run the original full-development model selection and final calibration, then calculate reserved-test probabilities once. Apply both 0.5 and the frozen cutoff to those identical probabilities.
+1. Reserve f3, f6, and f11 for testing. The other ten mice supply the development data.
+2. Compare model families, feature selection settings, and hyperparameters on those ten mice using three grouped validation folds. Fix the settings with the highest development average precision.
+3. With each development mouse held out in turn, refit preprocessing, feature selection, and the chosen classifier on the other nine. Score all 12 days of the held-out mouse. The final recipe uses the logistic classifier's own probabilities. Each scored mouse contributed to the initial choice of settings.
+4. Pool the 120 development probabilities. Compare the midpoints between distinct probabilities, plus 0, 0.5, and 1, using `p_estrus >= cutoff`. Maximize F2. For scores tied within an absolute tolerance of 1e-12, prefer the cutoff closest to 0.5, then the higher cutoff.
+5. Freeze the cutoff, fit the chosen pipeline on all ten development mice, and score the three reserved mice. The report compares the frozen cutoff with 0.5 using the same 36 probabilities.
 
-The final model and its probability outputs match the ordinary run when inputs and original configuration settings match. Extra development fits determine only the cutoff. Fold-specific model choices can differ; the selection probabilities assess the existing model-selection procedure rather than reuse a configuration selected using the scored mice's labels.
-
-Nested fitting costs more computation than changing a number in a saved model. It avoids using validation-mouse labels to choose the classifier or calibrator that generated those same mice's threshold-selection probabilities. Scikit-learn describes the distinction between [probability estimation and decision-threshold tuning](https://scikit-learn.org/stable/modules/classification_threshold.html), and [grouped probability calibration](https://scikit-learn.org/stable/modules/generated/sklearn.calibration.CalibratedClassifierCV.html) supports the explicit fold indices used here.
-
-The fitting portion of every threshold-validation fold must contain at least two mice, with both classes present in each inner fitting/validation partition. Inner fold count is the smaller of configured `cv_folds` and the number of fitting mice. An insufficient cohort or invalid class distribution produces an error rather than silently reverting to random row splits. `--quick` changes the search and fold count and is a separate experiment.
+The November 13 configuration used three grouped cutoff folds. In each fold it repeated model selection and sigmoid calibration on the fitting mice before scoring the excluded mice. Its search settings could therefore differ between folds. The recorded November 15 setup keeps the chosen settings fixed across all ten cutoff folds. [Configuration index](../config/README.md)
 
 ## What to inspect
 
@@ -63,7 +58,7 @@ With `--save-details`, the run retains:
 
 | File under `details/` | Purpose |
 | --- | --- |
-| `threshold_tuning.json` | Objective, exact cutoff, tie rule, development selection metrics, and inner/outer mouse memberships with fold-specific model choices |
+| `threshold_tuning.json` | Objective, exact cutoff, tie rule, development selection metrics, and fold audits. New runs record the configured split under `fold_strategy` and the actual mice and model settings under `folds` |
 | `threshold_validation_predictions.csv` | One excluded-mouse development probability per day, with original target and fold ID |
 | `threshold_curve.csv` | Candidate cutoffs, development metrics/confusion counts, and the selected candidate |
 | `threshold_comparison.csv` | Reserved-test metrics at 0.5 and at the frozen development cutoff |

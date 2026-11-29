@@ -19,7 +19,7 @@ This project evaluates temperature and activity features for retrospective class
 
 ## Feature documentation
 
-Feature calculations remain in their contributor or experimental-family folders. Definitions and reproduction notes are centralized below.
+Each contributor or experimental family owns the calculations that produce its submitted CSV. The shared pipeline assembles these tables and applies the configured mouse-relative scaling.
 
 | Contributor | Current submission | Documentation |
 | --- | --- | --- |
@@ -30,12 +30,14 @@ Feature calculations remain in their contributor or experimental-family folders.
 | Mouse Baseline (excluded) | 4 within-mouse contrasts; historical experiment only | [Rationale, formulas, and experiment](features/mouse-baseline.md) |
 | LA CBT Relationship (excluded) | 4 day-local joint-signal descriptors; historical experiment only | [Paper motivation, definitions, and experiment](features/la-cbt-relationship.md) |
 
-The final configuration currently consumes 28 numeric columns on all 156 canonical mouse-days. All three supplied original feature families include complete-recording context. Each excluded experiment separately offered 32 columns; neither family's CSV is automatically added to the final setup.
+The final configuration reads 28 submitted features for each of 156 mouse-days. Shared preprocessing adds a [mouse-relative copy](features/mouse-relative.md) of each, and the selected model uses 10 originals and 10 copies. All three supplied feature families require complete-recording context.
 
 ## References and repository design
 
 The supplied [research paper](references/mouse_sex_diff.pdf) motivates the analysis. The [course software-engineering guidelines](references/repo_formatting_best_practices.pdf) emphasize reproducibility, configuration, reusable code, and synthetic testing.
 
 The shared package isolates data handling, CSV validation, modeling, and reporting. Contributor folders preserve independent ownership and communicate through validated CSVs. A thin root build script makes those stages discoverable without relocating contributors' implementation. Detailed documentation lives here so a reviewer can start from a concise root README.
+
+The [configuration index](../config/README.md) identifies the final setup and the experiments. Executable comparisons live in [Model Building/experiments](../Model%20Building/experiments/). Training writes the HTML report, predictions, and fitted model to a new local run under `Model Building/results/`. The [results guide](RESULTS.md) links to the small, versioned records in `docs/results/` that a reviewer can read directly on GitHub.
 
 Raw input CSVs and submitted feature exports are deliberately retained for the course submission. This is an explicit exception to the course's general data-versioning recommendation; see the [data policy](DATA.md#version-control-policy). Notebook-based extraction remains contributor-owned, so rebuilding every real feature family from raw data is not yet one automated command. The [reproduction guide](REPRODUCING.md#feature-regeneration) identifies that boundary.

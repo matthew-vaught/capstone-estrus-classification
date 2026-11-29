@@ -2,16 +2,9 @@
 
 ## Environment
 
-Run commands from the repository root unless otherwise indicated. The shared pipeline's pinned environment was verified on Linux with Python 3.12. The package declares Python >=3.11; other Python/OS combinations have not received equivalent verification.
+Follow the [README installation steps](../README.md#install-the-software) for your operating system. Run commands from the repository root unless otherwise indicated. For the commands below on Windows, use `.\.venv\Scripts\python.exe` in place of `python`. We verified full reproduction with the pinned environment on Linux with Python 3.12.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-lock.txt
-python -m pip install --no-deps -e .
-```
-
-For PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Use the same environment as the kernel for project notebooks. The pinned file includes development and notebook tools. For flexible dependency resolution during development, use `python -m pip install -e '.[dev,notebooks]'` instead; that does not promise the same exact versions.
+Use the same environment as the kernel for project notebooks. The pinned file includes development and notebook tools. For flexible dependency resolution during development, use `python -m pip install -e '.[dev,notebooks]'`.
 
 `numba` is needed only to regenerate Alisha's DTW export. Install the optional extraction dependencies with `python -m pip install -e '.[extraction]'`. This optional environment is resolved separately from the verified shared-pipeline lock and may choose different compatible numerical-library versions. Training from the supplied exports does not need it.
 
@@ -73,21 +66,29 @@ python run.py model --config config/mouse-relative-fixed-cutoff.json --labels /p
 
 The last three commands are alternative comparisons/trials, not reproductions of the recorded final result. For new research, copy a configuration under a descriptive name. `--quick` overrides validation folds to two, trees to forty, and the regularization search to the quick grid. Use full mode for the final result. Baseline/team comparisons need matching labels, seed, configuration, and quick/full mode.
 
-The retained [decision-threshold procedure](THRESHOLD_TUNING.md) adds nested mouse-grouped development fits to choose a cutoff by F2 and compares it with 0.5. Omitting `threshold_tuning` preserves the historical fixed cutoff. The cutoff is learned anew during training and stored in `model.joblib`; use that saved bundle to reproduce the exact recorded decisions.
+The retained [decision-threshold procedure](THRESHOLD_TUNING.md) selects the final cutoff by F2 on development mice. It fixes the model settings once, refits while leaving out each development mouse, then compares the resulting cutoff with 0.5. Omitting `threshold_tuning` preserves the historical fixed cutoff. The cutoff is learned anew during training and stored in `model.joblib`; use that saved bundle to reproduce the exact recorded decisions.
 
 For historical research reproduction, `config/mouse-baseline-f2.json` adds the [baseline-relative features](features/mouse-baseline.md), and `config/la-cbt-relationship-f2.json` adds the [paired-signal features](features/la-cbt-relationship.md). Both families are excluded from the final model. Each explicit `feature_owners` list must name valid existing exports; missing requested families stop that experiment. Generating those CSVs alone does not change the final setup.
 
-The November 15 [mouse-relative experiment](research/mouse-relative-2026-11-15.md) is reproduced with seven configs, listed in the [config index](../config/README.md). It adds no new feature export, only configuration settings: `mouse_relative_features`, `calibration`, `test_mouse_ids`, and the `objective`/`folds`/`model_search` values inside `threshold_tuning`. The best arm runs with:
+The November 15 experiment has seven configurations. Its mouse-relative transform acts on the assembled inputs, preserving each contributor’s CSV handoff. The configurations specify whether to use the transform, how to calibrate scores, which mice to reserve, and how to choose the cutoff. [Experiment design](research/mouse-relative-2026-11-15.md) · [Configuration index](../config/README.md)
+
+Reproduce the final model on the standard three-mouse test split with the following command.
 
 ```bash
 python run.py model --config config/mouse-relative-fixed-cutoff.json --save-details
 ```
 
-Three scripts reproduce the all-mice comparisons:
+To reproduce the separate 148/156 result, run the full pipeline once for each held-out mouse. Run from the repository root using the same Python environment as above.
 
-- `python docs/research/lomo_benchmark_2026-11-15.py . OUTPUT_DIR` runs the exploratory screen.
-- `python docs/research/nested_lomo_score_norm_2026-11-15.py OUTPUT_DIR` runs the nested fixed-model test.
-- `python docs/research/all_mice_pipeline_2026-11-15.py config/NAME.json OUTPUT_DIR` runs the full pipeline once per held-out mouse. One config per process. Configs that repeat the model search inside every cutoff fold are slow: they run up to about 156 searches.
+```bash
+python "Model Building/experiments/all_mice_pipeline_2026-11-15.py" config/mouse-relative-fixed-cutoff.json "Model Building/results/all-mice-final"
+```
+
+Choose a new output directory for each comparison. It receives predictions for all 156 days and a summary with accuracy, estrus days detected, false alarms, and pooled average precision. For the historical comparisons, use the following scripts.
+
+- `python "Model Building/experiments/lomo_benchmark_2026-11-15.py" . OUTPUT_DIR` runs the exploratory screen.
+- `python "Model Building/experiments/nested_lomo_score_norm_2026-11-15.py" OUTPUT_DIR` runs the nested fixed-model test.
+- `python "Model Building/experiments/all_mice_pipeline_2026-11-15.py" config/NAME.json OUTPUT_DIR` runs the full pipeline once per held-out mouse. One config per process. Configs that repeat the model search inside every cutoff fold are slow: they run up to about 156 searches.
 
 The final model uses `config/mouse-relative-fixed-cutoff.json`; the other configs reproduce the experiment's arms.
 

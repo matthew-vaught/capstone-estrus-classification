@@ -1,4 +1,4 @@
-"""Day-local, label-free reference features; all fitted preprocessing lives in CV."""
+"""Shared reference features, assembly of contributor exports, and within-mouse scaling."""
 from __future__ import annotations
 
 import numpy as np
@@ -6,6 +6,39 @@ import pandas as pd
 import pywt
 
 from .data import KEYS, canonical_keys, iter_days
+
+
+MOUSE_RELATIVE_SUFFIX = "__mouse_rel"
+
+
+def mouse_relative_enabled(config):
+    """Mouse-relative copies are opt-in so historical configurations are unchanged."""
+    enabled = config.get("mouse_relative_features", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("mouse_relative_features must be true or false.")
+    return enabled
+
+
+def add_mouse_relative(features: pd.DataFrame) -> pd.DataFrame:
+    """Append a within-mouse robust z-score copy of every feature column.
+
+    Each copy is (value - that mouse's median) / that mouse's interquartile
+    range, computed over all supplied days of the same mouse. It uses no labels
+    and no other animals, so it can run before the mouse-grouped train/test
+    split. It does require the mouse's other days (retrospective setting).
+    A zero IQR gives 0. Missing inputs stay missing for the fitted imputer.
+    """
+    if "mouse_id" not in features:
+        raise ValueError("Mouse-relative features need a mouse_id column to group days by animal.")
+    columns = [c for c in features if c not in KEYS]
+    values = features[columns].apply(pd.to_numeric, errors="raise").astype(float)
+    grouped = values.groupby(features["mouse_id"])
+    median = grouped.transform("median")
+    spread = grouped.transform(lambda s: s.quantile(.75) - s.quantile(.25))
+    relative = (values - median) / spread.where(spread > 0)
+    relative = relative.mask(spread.le(0) & values.notna(), 0.)
+    relative.columns = [c + MOUSE_RELATIVE_SUFFIX for c in columns]
+    return pd.concat([features, relative], axis=1)
 
 
 def _longest_run(mask):

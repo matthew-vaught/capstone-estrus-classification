@@ -11,9 +11,10 @@ config that tied on the standard split, and the fixed-model fix with and
 without mouse-relative features.
 
 Usage from the repository root (one configuration per process):
-    python docs/research/all_mice_pipeline_2026-11-15.py config/threshold-f2.json OUTPUT_DIR
+    python "Model Building/experiments/all_mice_pipeline_2026-11-15.py" config/mouse-relative-fixed-cutoff.json "Model Building/results/all-mice-final"
 Writes OUTPUT_DIR/<config name>_predictions.csv and _summary.json.
 """
+import argparse
 import contextlib
 import io
 import json
@@ -22,7 +23,6 @@ import tempfile
 import warnings
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score
 
@@ -33,14 +33,26 @@ from estrus.features import assemble_features  # noqa: E402
 from estrus.modeling import evaluate  # noqa: E402
 
 warnings.filterwarnings("ignore")
-config_path, out = Path(sys.argv[1]), Path(sys.argv[2])
-out.mkdir(parents=True, exist_ok=True)
+parser = argparse.ArgumentParser(description="Evaluate one configuration on each held-out mouse.")
+parser.add_argument("config", type=Path, help="Model configuration JSON")
+parser.add_argument("output", type=Path, help="Directory for predictions and the pooled summary")
+args = parser.parse_args()
+config_path, out = args.config, args.output
+predictions_path = out / f"{config_path.stem}_predictions.csv"
+summary_path = out / f"{config_path.stem}_summary.json"
+if predictions_path.exists() or summary_path.exists():
+    parser.error(f"Results for {config_path.stem} already exist in {out}. Choose a fresh output directory.")
 config = json.loads(config_path.read_text())
 root = Path(".").resolve()
 labels = load_labels(None)
 rows = []
 with tempfile.TemporaryDirectory(prefix="estrus-all-mice-") as temporary:
-    features, _ = assemble_features(root, Path(temporary), owners=resolve_owners(config.get("feature_owners")))
+    features, diagnostics = assemble_features(root, Path(temporary), owners=resolve_owners(config.get("feature_owners")))
+    if "feature_owners" in config:
+        rejected = [item["owner"] for item in diagnostics if item["status"] != "accepted"]
+        if rejected:
+            parser.error(f"Explicit feature_owners require valid exports for {rejected}.")
+    out.mkdir(parents=True, exist_ok=True)
     for mouse in sorted(features.mouse_id.unique(), key=lambda m: int(m[1:])):
         run = {**config, "test_mouse_ids": [mouse]}
         with contextlib.redirect_stdout(io.StringIO()):
@@ -58,6 +70,7 @@ summary = {"config": str(config_path), "days": int(len(y)), "correct": int((d ==
            "estrus_days": int(y.sum()), "false_alarms": int(((d == 1) & (y == 0)).sum()),
            "pooled_ap": float(average_precision_score(y, p)),
            "cutoff_range": [float(result.threshold.min()), float(result.threshold.max())]}
-result.to_csv(out / f"{config_path.stem}_predictions.csv", index=False)
-(out / f"{config_path.stem}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+result.to_csv(predictions_path, index=False, mode="x")
+with summary_path.open("x") as file:
+    file.write(json.dumps(summary, indent=2) + "\n")
 print(json.dumps(summary), flush=True)

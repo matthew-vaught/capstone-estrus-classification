@@ -9,6 +9,8 @@ The improving configuration is [mouse-relative-fixed-cutoff.json](../../config/m
 
 Earlier arms (Steps 2–3) improved ranking but not accuracy. It replaced the previous final setup (original 28 features with the grouped-fold F2 cutoff); see [results](../RESULTS.md).
 
+The November 15 result records preserve the script paths used for those runs. The same three experiments now live under [Model Building/experiments](../../Model%20Building/experiments). For commands and output locations, see the [reproduction guide](../REPRODUCING.md).
+
 ## What was tested
 
 1. **Mouse-relative feature copies.** For every supplied feature, append `(value − that mouse's median) / that mouse's interquartile range`, computed over all of that mouse's days. A zero IQR gives 0. The original 28 features are kept, giving 56 inputs. The transform uses no labels and no other animals. It does use the same mouse's other days, so like the existing contributor features it supports retrospective classification only.
@@ -18,7 +20,7 @@ Earlier arms (Steps 2–3) improved ranking but not accuracy. It replaced the pr
 
 ## Step 1: leave-one-mouse-out screen
 
-Before touching the pipeline, [lomo_benchmark_2026-11-15.py](lomo_benchmark_2026-11-15.py) compared transforms and model families on all 13 mice (156 days). Each mouse was predicted by a model fitted on the other twelve. Fixed settings were used without nested selection, and 54 setups were compared, so the best rows are optimistic.
+Before touching the pipeline, [lomo_benchmark_2026-11-15.py](../../Model%20Building/experiments/lomo_benchmark_2026-11-15.py) compared transforms and model families on all 13 mice (156 days). Each mouse was predicted by a model fitted on the other twelve. Fixed settings were used without nested selection, and 54 setups were compared, so the best rows are optimistic.
 
 | Features (logistic regression, C=1, top 35%) | Accuracy at 0.5 | AP |
 | --- | --- | --- |
@@ -69,7 +71,7 @@ Since the cutoff did not transfer between mice, two follow-ups were tested the s
 
 ### Nested leave-one-mouse-out (all 13 mice)
 
-[nested_lomo_score_norm_2026-11-15.py](nested_lomo_score_norm_2026-11-15.py) scores each mouse with a model fitted on the other 12. The cutoff is chosen on inner leave-one-mouse-out predictions of those 12 only, so the scored mouse's labels never influence fitting or the cutoff. The model was fixed to logistic regression, C=1, top 35%, without calibration. The 8 arms below were declared before running.
+[nested_lomo_score_norm_2026-11-15.py](../../Model%20Building/experiments/nested_lomo_score_norm_2026-11-15.py) scores each mouse with a model fitted on the other 12. The cutoff is chosen on inner leave-one-mouse-out predictions of those 12 only, so the scored mouse's labels never influence fitting or the cutoff. The model was fixed to logistic regression, C=1, top 35%, without calibration. The 8 arms below were declared before running.
 
 | Features | Decision score | Cutoff objective | Correct of 156 | Estrus caught | False alarms |
 | --- | --- | --- | --- | --- | --- |
@@ -110,7 +112,7 @@ To remove the mixed probability scales, `"model_search": "fixed"` was added insi
 
 ### Evaluation on all 13 mice with the full pipeline
 
-[all_mice_pipeline_2026-11-15.py](all_mice_pipeline_2026-11-15.py) runs the project's own `evaluate()` 13 times per configuration, holding out each mouse in turn with the new `test_mouse_ids` setting. All model search, cutoff selection, and fitting use only the other 12 mice. Unlike Step 3's nested test, this is the complete pipeline rather than a fixed model. Arms and the primary metric, pooled accuracy over 156 days, were declared before running.
+[all_mice_pipeline_2026-11-15.py](../../Model%20Building/experiments/all_mice_pipeline_2026-11-15.py) runs the project's own `evaluate()` 13 times per configuration, holding out each mouse in turn with the new `test_mouse_ids` setting. All model search, cutoff selection, and fitting use only the other 12 mice. Unlike Step 3's nested test, this is the complete pipeline rather than a fixed model. Arms and the primary metric, pooled accuracy over 156 days, were declared before running.
 
 | All 13 mice, full pipeline | Current final ([threshold-f2](../../config/threshold-f2.json)) | Fix without mouse-relative ([threshold-fixed-cutoff](../../config/threshold-fixed-cutoff.json)) | **Fix with mouse-relative** ([mouse-relative-fixed-cutoff](../../config/mouse-relative-fixed-cutoff.json)) |
 | --- | --- | --- | --- |

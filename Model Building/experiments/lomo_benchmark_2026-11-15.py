@@ -7,10 +7,12 @@ compared, so the best rows are optimistic. Results are summarized in
 docs/research/mouse-relative-2026-11-15.md.
 
 Usage, from the repository root with the project environment active:
-    python docs/research/lomo_benchmark_2026-11-15.py . OUTPUT_DIR
+    python "Model Building/experiments/lomo_benchmark_2026-11-15.py" . "Model Building/results/lomo-screen"
 Writes OUTPUT_DIR/lomo_results.csv (and caches reference features as ref.csv).
 """
-import sys, warnings
+import argparse
+import sys
+import warnings
 from pathlib import Path
 import numpy as np, pandas as pd
 from sklearn.pipeline import Pipeline
@@ -22,9 +24,17 @@ from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassif
 from sklearn.metrics import average_precision_score, roc_auc_score, accuracy_score, balanced_accuracy_score
 
 warnings.filterwarnings("ignore")
-ROOT = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description="Compare feature transforms and models across held-out mice.")
+parser.add_argument("root", type=Path, help="Repository root containing data and feature exports")
+parser.add_argument("output", type=Path, help="Directory for the reference feature cache and results")
+args = parser.parse_args()
+ROOT = args.root.resolve()
+results_path = args.output / "lomo_results.csv"
+if results_path.exists():
+    parser.error(f"Results already exist in {args.output}. Choose a fresh output directory.")
+args.output.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / "src"))
-KEYS = ["mouse_id", "day_index"]
+from estrus.data import KEYS, load_labels
 
 def load(path):
     return pd.read_csv(ROOT / path)
@@ -32,9 +42,9 @@ def load(path):
 contrib = load("Matthew Feature Engineering/outputs/features.csv")
 for p in ["Alisha Feature Engineering/outputs/features.csv", "Vivian Feature Engineering/outputs/features.csv"]:
     contrib = contrib.merge(load(p), on=KEYS)
-labels = load("data/outputs/labels.paper_proxy.csv")[KEYS + ["is_estrus"]]
+labels = load_labels()[KEYS + ["is_estrus"]]
 
-ref_path = Path(sys.argv[2]) / "ref.csv"
+ref_path = args.output / "ref.csv"
 if ref_path.exists():
     ref = pd.read_csv(ref_path)
 else:
@@ -126,4 +136,4 @@ for fname, base, tf in configs:
         rows.append(r)
         print(f"{fname:28s} {mname:22s} AP={r['AP']:.3f} AUC={r['AUC']:.3f} acc={r['acc@0.5']:.3f} zAP={r['AP mouse-z score']:.3f} zacc={r['acc mouse-z>0.8']:.3f}", flush=True)
 out = pd.DataFrame(rows)
-out.to_csv(Path(sys.argv[2]) / "lomo_results.csv", index=False)
+out.to_csv(results_path, index=False, mode="x")

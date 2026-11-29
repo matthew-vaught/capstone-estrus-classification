@@ -1,0 +1,7 @@
+# Mouse-relative features
+
+The final model uses temperature and activity summaries from Matthew, Alisha, and Vivian. At model time, the shared feature code keeps each supplied column and adds a copy whose name ends in `__mouse_rel`. This lets the classifier use both the value on a given day and its deviation from the same animal's usual value. The 28 submitted features yield 56 candidate columns. The final logistic regression selected ten originals and ten relative copies. [Shared implementation](../../src/estrus/features.py) · [Final results](../RESULTS.md)
+
+For each feature, the code groups rows by mouse, subtracts that mouse's median across all supplied days (including the target day), and divides by its interquartile range. The interquartile range is the 75th percentile minus the 25th percentile. The calculation uses the observed values for each mouse and feature. When the range is zero, observed entries receive a relative value of zero. Missing entries stay missing for imputation during model fitting.
+
+The configuration switch is `mouse_relative_features`. Training applies the transformation to the assembled feature table before joining labels. Saved-model prediction uses the same transformation on the supplied original columns. For reproduction, supply all analysis days (recording days 2–13) for each mouse together. Supplying a different subset can change the median, spread, and predictions. This defines a retrospective classification task. [Feature handoff](../FEATURE_CONTRACT.md) · [Reproduction instructions](../REPRODUCING.md)

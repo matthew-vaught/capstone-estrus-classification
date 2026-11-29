@@ -7,7 +7,7 @@ import pytest
 from estrus.data import (ANALYSIS_DAYS, MINUTES_PER_DAY, canonical_keys,
                          find_root, iter_days, load_labels, load_signals,
                          proxy_labels)
-from estrus.features import extract_day
+from estrus.features import add_mouse_relative, extract_day, mouse_relative_enabled
 
 
 def test_actual_data_shape_and_day_alignment():
@@ -55,3 +55,25 @@ def test_curated_labels_unknowns_and_validation(tmp_path):
 def test_new_day_inference_features_reject_wrong_duration():
     with pytest.raises(ValueError, match="1440"):
         extract_day(pd.DataFrame({"cbt": [37.], "la": [0.]}))
+
+
+def test_mouse_relative_copies_use_only_the_same_mouse():
+    features = pd.DataFrame({
+        "mouse_id": ["a"] * 4 + ["b"] * 4, "day_index": [2, 3, 4, 5] * 2,
+        "owner__x": [1., 2., 3., 4., 10., 20., 30., 40.],
+        "owner__flat": [5., 5., 5., 5., 1., 2., 3., np.nan],
+    })
+    result = add_mouse_relative(features)
+    pd.testing.assert_frame_equal(result[features.columns], features)
+    # Robust z: (value - median) / IQR within each mouse; scale-free across mice.
+    np.testing.assert_allclose(result["owner__x__mouse_rel"].iloc[:4], result["owner__x__mouse_rel"].iloc[4:])
+    np.testing.assert_allclose(result["owner__x__mouse_rel"].iloc[:4], np.array([-1.5, -.5, .5, 1.5]) / 1.5)
+    assert (result["owner__flat__mouse_rel"].iloc[:4] == 0).all()
+    assert np.isnan(result["owner__flat__mouse_rel"].iloc[7])
+    # Changing another mouse cannot change this mouse's copies.
+    altered = features.assign(owner__x=features.owner__x.where(features.mouse_id.eq("a"), 999.))
+    pd.testing.assert_series_equal(add_mouse_relative(altered)["owner__x__mouse_rel"].iloc[:4],
+                                   result["owner__x__mouse_rel"].iloc[:4])
+    assert not mouse_relative_enabled({})
+    with pytest.raises(ValueError, match="mouse_relative_features"):
+        mouse_relative_enabled({"mouse_relative_features": "yes"})

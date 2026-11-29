@@ -59,8 +59,17 @@ def test_day_panels_are_side_by_side_with_matched_black_reference():
         reporting.plt.close(fig)
 
 
-@pytest.mark.parametrize("tuning", [False, True])
-def test_report_distinguishes_selection_scores_and_final_test_and_lists_features(tmp_path, monkeypatch, tuning):
+@pytest.mark.parametrize("tuning_options, expected_folds", [
+    (None, None),
+    ({}, "in grouped development folds"),
+    ({"model_search": "fixed", "fold_strategy": "leave_one_mouse_out",
+      "folds": [{"validation_mice": ["f4"], "calibrated": False}]}, "one development mouse at a time"),
+    ({"model_search": "fixed", "folds": [{"validation_mice": ["f4"], "calibrated": False}]},
+     "one development mouse at a time"),
+])
+def test_report_distinguishes_selection_scores_and_final_test_and_lists_features(
+        tmp_path, monkeypatch, tuning_options, expected_folds):
+    tuning = tuning_options is not None
     predictions = pd.DataFrame({
         "mouse_id": ["f1", "f2"], "day_index": [2, 3],
         "is_estrus": [1, 0], "prediction": [0, 0], "p_estrus": [.2, .1],
@@ -74,7 +83,7 @@ def test_report_distinguishes_selection_scores_and_final_test_and_lists_features
     }).to_csv(tmp_path / "model_comparison.csv", index=False)
     cutoff = .175 if tuning else .5
     (tmp_path / "final_model.json").write_text(json.dumps({"family": "logistic", "n_features": 1, "n_available": 2, "training_mice": ["f3", "f4"], "threshold": cutoff,
-                                                          "threshold_tuning": {"enabled": tuning, "objective": "f2"}}))
+                                                          "threshold_tuning": {"enabled": tuning, "objective": "f2", **(tuning_options or {})}}))
     if tuning:
         from estrus.modeling import metric_values, select_threshold
         pd.DataFrame([
@@ -116,6 +125,10 @@ def test_report_distinguishes_selection_scores_and_final_test_and_lists_features
     assert 'recording day 3 (cycle day 2)' in page
     assert 'black lines show the female average for the same cycle day' in page
     if tuning:
+        assert expected_folds in page
+        if tuning_options.get("model_search") == "fixed":
+            assert "All development mice contributed to choosing the model type and settings" in page
+            assert "No probability adjustment was applied" in page
         assert '0.175 (17.50%)' in page
         assert 'Using 0.5 ' not in page
         assert 'Missed estrus days' in page and 'False alarms' in page

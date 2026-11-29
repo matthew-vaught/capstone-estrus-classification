@@ -28,7 +28,9 @@ Keep your feature calculations, helper modules, notebooks, and tests in your own
 
 Suggest shared loader, contract, or model changes to Matthew first. Put an approved shared change in a separate PR and run the full tests. Avoid changing the contract during a feature sprint. New feature columns can be added inside an owner's CSV without shared changes, as long as they follow the existing namespace and rules.
 
-`src/estrus/` contains shared data loading, CSV validation, the reference baseline, model evaluation, and reporting. Root `tests/` checks that shared behavior; contributor-specific extraction tests stay with their contributor. A helper belongs in `src/` when it supports the shared pipeline or a common interface, rather than implementing one person's feature definition.
+`src/estrus/` contains shared data loading, CSV validation, feature assembly, model evaluation, and reporting. The [mouse-relative transform](features/mouse-relative.md) belongs in the shared feature module because it applies the same rule to every assembled column during training and prediction. Root `tests/` checks shared behavior. Contributor-specific extraction tests stay with their contributor.
+
+Keep model settings in [config/](../config/README.md) and executable comparisons in [Model Building/experiments/](../Model%20Building/experiments/). Put the interpretation of those comparisons in `docs/research/`. When adopting a model, link its configuration and versioned result record from [the results guide](RESULTS.md).
 
 The repository includes a PR template and CI that tests infrastructure and validates available exports. No CODEOWNERS file names have been guessed for teammates; add their actual GitHub handles before configuring required code-owner review. Branch protection and GitHub permissions are remote settings and are not configured by this local scaffold.
 

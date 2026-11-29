@@ -1,16 +1,24 @@
 # Final and historical configurations
 
-The final setup, adopted November 15, 2026, is [mouse-relative-fixed-cutoff.json](mouse-relative-fixed-cutoff.json): original contributor features plus mouse-relative copies, with a development-only F2 cutoff selected one mouse at a time using one fixed model. Run:
+To reproduce the submitted model from the repository root, use the [final configuration](mouse-relative-fixed-cutoff.json). It reads the three contributor exports, enables shared mouse-relative scaling and selects an F2 cutoff from development mice.
 
 ```bash
-python run.py model --config config/mouse-relative-fixed-cutoff.json --save-details
+python run.py all --config config/mouse-relative-fixed-cutoff.json --save-details
 ```
 
-| Configuration | Status |
+## Earlier model setups
+
+| Configuration | Purpose |
 | --- | --- |
-| [mouse-relative-fixed-cutoff.json](mouse-relative-fixed-cutoff.json) | **Final choice:** original 28 plus mouse-relative copies, F2 cutoff from one-mouse-at-a-time folds refitting one fixed model, no calibration. 148/156 on all mice, 35/36 (97.2%) on test mice |
 | [threshold-f2.json](threshold-f2.json) | Previous final choice (November 13–15): original 28 features, grouped-fold F2 cutoff with calibration. 145/156 on all mice, 34/36 (94.4%) on test mice |
 | [Model Building/config.json](../Model%20Building/config.json) | Historical fixed-0.5 setup; selected when `--config` is omitted |
+
+## Experimental comparisons
+
+Each file reproduces one comparison in the [results guide](../docs/RESULTS.md#feature-and-cutoff-experiments). The final build needs only the configuration linked above.
+
+| Configuration | Purpose |
+| --- | --- |
 | [mouse-baseline-f2.json](mouse-baseline-f2.json) | Excluded from final model; retained to reproduce the Mouse Baseline experiment |
 | [la-cbt-relationship-f2.json](la-cbt-relationship-f2.json) | Excluded from final model; retained to reproduce the LA–CBT Relationship experiment |
 | [mouse-relative-f2.json](mouse-relative-f2.json) | Excluded from final model; original 28 plus mouse-relative copies, F2 cutoff ([experiment](../docs/research/mouse-relative-2026-11-15.md)) |
